@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.27)
 
+
 project(PhotoFinderBackend
     VERSION 0.1.0
     DESCRIPTION "PhotoFinder native backend"
@@ -15,6 +16,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(PHOTOFINDER_LIBTORCH_ROOT
     "${CMAKE_CURRENT_SOURCE_DIR}/include/libtorch"
     CACHE PATH "Root directory of the LibTorch distribution"
+)
+
+set(PHOTOFINDER_RAPIDOCRLITE_ROOT
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/rapidocrlite"
+    CACHE PATH "Root directory of the RapidOCRLite installation"
 )
 
 set(_photofinder_torch_config
@@ -54,6 +60,12 @@ find_package(Torch REQUIRED CONFIG
 )
 find_package(Threads REQUIRED)
 
+find_package(RapidOCRLite REQUIRED CONFIG
+    PATHS "${PHOTOFINDER_RAPIDOCRLITE_ROOT}/lib/cmake/RapidOCRLite/"
+    NO_DEFAULT_PATH
+)
+
+
 # CONFIGURE_DEPENDS makes CMake re-scan src/ when a .cpp file is added or
 # removed. For this small project, that convenience is worth the tiny scan cost.
 file(GLOB_RECURSE PHOTOFINDER_BACKEND_SOURCES
@@ -74,12 +86,14 @@ target_include_directories(photofinder_backend
         "$<INSTALL_INTERFACE:include/photofinder>"
     PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
 target_link_libraries(photofinder_backend
     PRIVATE
         ${TORCH_LIBRARIES}
         Threads::Threads
+        RapidOCRLite::rapidocrlite
 )
 
 if(MSVC)
