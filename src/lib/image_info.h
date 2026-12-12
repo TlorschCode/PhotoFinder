@@ -4,6 +4,14 @@
 
 using namespace std;
 
+struct OCRResult {
+    const string path;
+    const float confidence;
+
+    constexpr OCRResult(string& pPath, float pConfidence)
+        : path(pPath), confidence(pConfidence) {}
+};
+
 struct ImageInfo {
     const string path;
     const string format;

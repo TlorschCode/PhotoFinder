@@ -78,7 +78,10 @@ if(NOT PHOTOFINDER_BACKEND_SOURCES)
     message(FATAL_ERROR "No C++ source files were found under src/.")
 endif()
 
-add_library(photofinder_backend SHARED ${PHOTOFINDER_BACKEND_SOURCES})
+add_library(photofinder_backend SHARED ${PHOTOFINDER_BACKEND_SOURCES}
+    src/lib/pauseable_worker.h
+    src/infrastructure/models/ocr_model.h
+    src/infrastructure/models/siglip_model.h)
 
 target_include_directories(photofinder_backend
     PUBLIC
@@ -94,6 +97,12 @@ target_link_libraries(photofinder_backend
         ${TORCH_LIBRARIES}
         Threads::Threads
         RapidOCRLite::rapidocrlite
+)
+
+add_custom_command(TARGET photofinder_backend POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    "${CMAKE_SOURCE_DIR}/ocr_model"
+    "$<PATH:GET_PARENT_PATH,$<TARGET_FILE:photofinder_backend>>/ocr_model"
 )
 
 if(MSVC)
@@ -161,7 +170,7 @@ if(WIN32)
     add_custom_command(TARGET photofinder_backend POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             ${_photofinder_torch_runtime_libraries}
-            "$<TARGET_FILE_DIR:photofinder_backend>"
+            "$<PATH:GET_PARENT_PATH,$<TARGET_FILE:photofinder_backend>>"
         COMMAND_EXPAND_LISTS
         VERBATIM
     )
