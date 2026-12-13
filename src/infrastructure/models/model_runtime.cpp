@@ -2,41 +2,37 @@
 #include "siglip_model.h"
 #include <lib/workers.h>
 #include <string>
-#include <functional>
-#include <utility>
 #include <torch/torch.h>
 #include <opencv2/opencv.hpp>
+#include <optional>
+#include <stdexcept>
 
 
 class ModelRuntime {
 private:
-    TaskWorker<std::vector<rpocr::Result>(const rpocr::Image&)> ocrWorker{};
-    TaskWorker<torch::Tensor(const torch::Tensor& image_tensor)> siglipWorker{};
-    rpocr::OCR ocr;
+    std::optional<rpocr::OCR> ocr;
     SiglipModel siglip;
+    TaskWorker<std::vector<rpocr::Result>(const rpocr::Image&)> ocrWorker{};
+    TaskWorker<torch::Tensor(const torch::Tensor&, EmbeddingType)> siglipWorker{};
 public:
     bool loadModels() { // start
-        ocr = getOCR();
-        siglip = SiglipModel(getSiglipImageModel(), getSiglipTextModel());
+        if (!ocrWorker.isStopped() || !siglipWorker.isStopped())
+            throw std::runtime_error("Models are already loaded.");
 
-        ocrWorker.start(std::move(ocr), &rpocr::OCR::Recognize);
-        siglipWorker.start(std::move(siglip), &SiglipModel::getEmbedding);
+        ocr.emplace(getOCR());
+        siglip = SiglipModel(getSiglipImageModel(), getSiglipTextModel());
+        siglipWorker.start(siglip, &SiglipModel::getEmbedding);
 
         return true;
     }
 
     void stopModels() {
-        if (ocrWorker.isRunning()) ocrWorker.stop();
-        if (siglipWorker.isRunning()) siglipWorker.stop();
+        ocrWorker.stop();
+        siglipWorker.stop();
     }
 
     std::future<std::vector<rpocr::Result>> recognizeText(const std::string& path) {
         return ocrWorker.run(rpocr::LoadPPM(path));
-    }
-
-    // FIXME
-    std::future<std::vector<rpocr::Result>> getTextEmbedding(const rpocr::Image& image) {
-        return siglipWorker.run(preprocessImage());
     }
 
     ~ModelRuntime() {

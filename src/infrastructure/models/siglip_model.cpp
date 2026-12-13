@@ -1,5 +1,5 @@
 #include "siglip_model.h"
-#include <utility>
+// #include <utility>
 #include <stdexcept>
 
 SiglipModel::SiglipModel(
@@ -21,23 +21,24 @@ torch::Tensor SiglipModel::getEmbedding(const torch::Tensor& tensor, EmbeddingTy
 }
 
 torch::jit::script::Module getSiglipImageModel(bool) {
-    auto model = torch::jit::load("siglip2_vision.pt");
+    auto model = torch::jit::load("model_dependencies/siglip2_vision.pt");
     model.eval();
 
     return model;
 }
 
 torch::jit::script::Module getSiglipTextModel(bool) {
-    auto model = torch::jit::load("siglip2_text.pt");
+    auto model = torch::jit::load("model_dependencies/siglip2_text.pt");
     model.eval();
 
     return model;
 }
 
-torch::Tensor SiglipModel::preprocessImage(const cv::Mat& image) {
+torch::Tensor SiglipModel::preprocessImage(const std::string& path) {
     // Resize to model input dimensions
+    cv::Mat image = cv::imread(path, cv::IMREAD_COLOR);
     cv::Mat resized;
-    cv::resize(image, resized, cv::Size(224, 224));
+    cv::resize(image, resized, cv::Size(224, 224), cv::INTER_CUBIC);
 
     // Convert BGR -> RGB
     cv::cvtColor(resized, resized, cv::COLOR_BGR2RGB);

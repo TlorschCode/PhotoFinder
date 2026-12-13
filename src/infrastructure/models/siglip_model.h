@@ -1,6 +1,7 @@
 #pragma once
 
 #include <torch/torch.h>
+#include <string>
 #include <torch/script.h>
 #include <opencv2/opencv.hpp>
 
@@ -20,6 +21,6 @@ public:
         torch::jit::script::Module textModel
     ) noexcept;
 
-    torch::Tensor preprocessImage(const cv::Mat& image);
+    torch::Tensor preprocessImage(const std::string& path);
     torch::Tensor getEmbedding(const torch::Tensor& tensor, EmbeddingType embeddingType);
 };
