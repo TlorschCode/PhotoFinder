@@ -77,6 +77,24 @@ find_package(RapidOCRLite REQUIRED CONFIG
     NO_DEFAULT_PATH
 )
 
+if(MSVC)
+    get_target_property(
+        _photofinder_rapidocrlite_import_library
+        RapidOCRLite::rapidocrlite
+        IMPORTED_IMPLIB_RELEASE
+    )
+    if(NOT _photofinder_rapidocrlite_import_library OR
+       _photofinder_rapidocrlite_import_library MATCHES "\\.a$")
+        message(FATAL_ERROR
+            "The RapidOCRLite package at '${PHOTOFINDER_RAPIDOCRLITE_ROOT}' "
+            "does not provide an MSVC-compatible import library "
+            "(CMake selected '${_photofinder_rapidocrlite_import_library}'). "
+            "Install an MSVC-built RapidOCRLite package containing "
+            "rapidocrlite.lib, then reconfigure."
+        )
+    endif()
+endif()
+
 # ---------------------------------------------------------------------------
 # OpenCV
 # (The root variable above was declared but never used, and the target was
@@ -90,6 +108,7 @@ find_package(OpenCV REQUIRED COMPONENTS core CONFIG
         x64/vc17/lib
         x64/vc16/lib
         build/include/
+        build/
     NO_DEFAULT_PATH
 )
 
@@ -104,6 +123,14 @@ else()
         "OpenCV::opencv_core nor opencv_core."
     )
 endif()
+
+# ---------------------------------------------------------------------------
+# Tokenizers C++
+# ---------------------------------------------------------------------------
+add_subdirectory(
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/tokenizers-cpp"
+    "${CMAKE_CURRENT_BINARY_DIR}/tokenizers-cpp"
+)
 
 # ---------------------------------------------------------------------------
 # Target
@@ -149,6 +176,7 @@ target_link_libraries(photofinder_backend
         Threads::Threads
         RapidOCRLite::rapidocrlite
         ${_photofinder_opencv_target}
+        tokenizers_cpp
 )
 
 # Ship the OCR models next to the built library.
