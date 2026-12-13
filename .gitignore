@@ -3,3 +3,5 @@ build/*
 /include/*
 *.pt
 ocr_model/
+.continue/
+external/
