@@ -4,8 +4,7 @@
 #include <filesystem>
 
 
-
-rpocr::OCR getOCR(const rpocr::Options& options = rpocr::Options{}) {
+rpocr::OCR getOCR(const rpocr::Options& options) {
     wchar_t path[MAX_PATH] = { 0 };
     GetModuleFileNameW(NULL, path, MAX_PATH);
     

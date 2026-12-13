@@ -1,46 +1,46 @@
 #include "ocr_model.h"
 #include "siglip_model.h"
 #include <lib/workers.h>
-#include <lib/image_info.h>
-#include <atomic>
-#include <lib/search_query.h>
 #include <string>
 #include <functional>
 #include <utility>
+#include <torch/torch.h>
+#include <opencv2/opencv.hpp>
 
 
-void ocrHouse(rpocr::OCR&& ocr) {
-
-}
-
-void siglipHouse(torch::jit::script::Module model) {
-
-}
-
-void ocr_process(std::string& path) {
-    
-}
-
-
-void siglip_process(std::string& path) {
-
-}
-
-
-void loadModels(std::atomic_flag stop) { // start
+class ModelRuntime {
+private:
     TaskWorker<std::vector<rpocr::Result>(const rpocr::Image&)> ocrWorker{};
-    TaskWorker<std::vector<rpocr::Result>(const rpocr::Image&)> siglipWorker{};
+    TaskWorker<torch::Tensor(const torch::Tensor& image_tensor)> siglipWorker{};
+    rpocr::OCR ocr;
+    SiglipModel siglip;
+public:
+    bool loadModels() { // start
+        ocr = getOCR();
+        siglip = SiglipModel(getSiglipImageModel(), getSiglipTextModel());
 
-    auto ocr = getOCR();
-    auto siglip = getSiglip2();
-    // FIXME
-    ocrWorker.start(std::move(ocr), ocr.Recognize);
+        ocrWorker.start(std::move(ocr), &rpocr::OCR::Recognize);
+        siglipWorker.start(std::move(siglip), &SiglipModel::getEmbedding);
 
-    // ocrWorker.run(rpocr::LoadPPM("image.ppm"))
-    
-    
+        return true;
+    }
+
+    void stopModels() {
+        if (ocrWorker.isRunning()) ocrWorker.stop();
+        if (siglipWorker.isRunning()) siglipWorker.stop();
+    }
+
+    std::future<std::vector<rpocr::Result>> recognizeText(const std::string& path) {
+        return ocrWorker.run(rpocr::LoadPPM(path));
+    }
+
     // FIXME
-    auto siglip = getSiglip2();
-    stop.wait(true);
-}
+    std::future<std::vector<rpocr::Result>> getTextEmbedding(const rpocr::Image& image) {
+        return siglipWorker.run(preprocessImage());
+    }
+
+    ~ModelRuntime() {
+        stopModels();
+    }
+};
 
