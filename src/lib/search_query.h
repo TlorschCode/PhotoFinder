@@ -10,11 +10,16 @@ struct SearchQuery {
     const optional<string> imagePath;
     bool searchImageExact;
 
-    constexpr SearchQuery(string& pImageSemantic, string& pTextSemantic, string& pTextExact, string& pImagePath, bool pSearchImageExact) noexcept 
-    : imageSemantic(pImageSemantic),
-      textSemantic(pTextSemantic),
-      textExact(pTextExact),
-      imagePath(pImagePath),
-      searchImageExact(pSearchImageExact) {}
+    constexpr SearchQuery(
+      const string& pImageSemantic,
+      const string& pTextSemantic,
+      const string& pTextExact,
+      const string& pImagePath,
+      bool pSearchImageExact
+    ) noexcept : imageSemantic(pImageSemantic),
+                 textSemantic(pTextSemantic),
+                 textExact(pTextExact),
+                 imagePath(pImagePath),
+                 searchImageExact(pSearchImageExact) {}
 };
 

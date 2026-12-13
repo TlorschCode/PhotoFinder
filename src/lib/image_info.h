@@ -25,14 +25,14 @@ struct ImageInfo {
     const uint32 dateModified;
 
     constexpr ImageInfo(
-        string& pPath,
-        string& pFormat,
+        const string& pPath,
+        const string& pFormat,
         uint32 pWidth,
         uint32 pHeight,
         uint32 pFileSize,
-        Sha256& pSha256,
-        Blob& pImageEmbedding,
-        Blob& pTextEmbedding,
+        const Sha256& pSha256,
+        const Blob& pImageEmbedding,
+        const Blob& pTextEmbedding,
         uint32 pDateCreated,
         uint32 pDateModified
     ) : path(pPath),

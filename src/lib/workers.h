@@ -34,7 +34,7 @@ private:
 	State state = State::Stopped;
 	bool shutdown = false;
 
-	void worker_loop(std::function<void()> function) {
+	void workerLoop(std::function<void()> function) {
 		{
 			std::unique_lock<std::mutex> lock(mtx);
 
@@ -86,7 +86,7 @@ public:
 		auto result = task->get_future();
 
 		workerThread = std::thread([this, task] {
-			worker_loop([task] {
+			workerLoop([task] {
 				(*task)();
 			});
 		});
@@ -129,7 +129,7 @@ public:
 			workerThread.join();
 	}
 
-	bool is_running() {
+	bool isRunning() {
 		std::lock_guard<std::mutex> lock(mtx);
 		return state == State::Running;
 	}
@@ -139,7 +139,7 @@ public:
 		return state == State::Paused;
 	}
 
-	bool is_stopped() {
+	bool isStopped() {
 		std::lock_guard<std::mutex> lock(mtx);
 		return state == State::Stopped;
 	}
@@ -166,7 +166,7 @@ private:
 	std::exception_ptr error;
 
 	template<typename F>
-	void worker_loop(F function) {
+	void workerLoop(F function) {
 		while (true) {
 			{
 				std::unique_lock<std::mutex> lock(mtx);
@@ -249,7 +249,7 @@ public:
 
 		workerThread = std::thread(
 			[this, function = std::forward<F>(function)]() mutable {
-				worker_loop(std::move(function));
+				workerLoop(std::move(function));
 			}
 		);
 	}
@@ -328,7 +328,7 @@ public:
 		}
 	}
 
-	bool is_running() {
+	bool isRunning() {
 		std::lock_guard<std::mutex> lock(mtx);
 		return started && !shutdown && !paused && !finished;
 	}
@@ -338,7 +338,7 @@ public:
 		return paused;
 	}
 
-	bool is_stopped() {
+	bool isStopped() {
 		std::lock_guard<std::mutex> lock(mtx);
 		return !started || shutdown || finished;
 	}
@@ -363,7 +363,7 @@ private:
 	bool stopping = false;
 	bool executing = false;
 
-	void worker_loop() {
+	void workerLoop() {
 		while (true) {
 			std::function<void()> job;
 
@@ -430,7 +430,7 @@ public:
 
 		try {
 			workerThread = std::thread(
-				&TaskWorker::worker_loop, this
+				&TaskWorker::workerLoop, this
 			);
 		}
 		catch (...) {
@@ -499,17 +499,17 @@ public:
 		}
 	}
 
-	bool is_running() {
+	bool isRunning() {
 		std::lock_guard<std::mutex> lock(mtx);
 		return executing;
 	}
 
-	bool is_stopped() {
+	bool isStopped() {
 		std::lock_guard<std::mutex> lock(mtx);
 		return !started;
 	}
 
-	size_t num_jobs() {
+	size_t numJobs() {
 		std::lock_guard<std::mutex> lock(mtx);
 		return jobs.size();
 	}
