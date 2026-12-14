@@ -4,7 +4,7 @@
 #include <filesystem>
 
 
-rpocr::OCR getOCR(const rpocr::Options& options) {
+rpocr::OCR OCRModel::getOCR(const rpocr::Options& options) {
     wchar_t path[MAX_PATH] = { 0 };
     GetModuleFileNameW(NULL, path, MAX_PATH);
     
@@ -13,3 +13,12 @@ rpocr::OCR getOCR(const rpocr::Options& options) {
     
     return rpocr::OCR(model_dir.string(), "", "", options);
 }
+
+std::promise<std::vector<rpocr::Result>> OCRModel::recognizeText(const rpocr::Image& image) {
+    std::promise<std::vector<rpocr::Result>> prom;
+    prom.set_value(ocr.Recognize(image));
+    return prom;
+}
+
+OCRModel::OCRModel() : ocr{getOCR(rpocr::Options{})} {}
+
