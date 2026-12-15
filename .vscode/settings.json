@@ -1,4 +1,10 @@
 {
-    "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
-    "C_Cpp.default.compilerPath": "cl.exe"
+    "C_Cpp.intelliSenseEngine": "disabled",
+    "cmake.cmakePath": "C:/Program Files/CMake/bin/cmake.exe",
+    "cmake.exportCompileCommandsFile": true,
+    "clangd.arguments": [
+        "--compile-commands-dir=${workspaceFolder}/out/build/windows-msvc-x64-clangd/",
+        "--background-index",
+        "--enable-config"
+    ]
 }

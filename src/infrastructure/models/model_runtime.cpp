@@ -1,46 +1,12 @@
-#include "ocr_model.h"
-#include "siglip_model.h"
-#include <lib/workers.h>
-#include <lib/image_info.h>
-#include <atomic>
-#include <lib/search_query.h>
-#include <string>
-#include <functional>
-#include <utility>
+#include "model_runtime.h"
 
-
-void ocrHouse(rpocr::OCR&& ocr) {
-
-}
-
-void siglipHouse(torch::jit::script::Module model) {
-
-}
-
-void ocr_process(std::string& path) {
+XXH64_hash_t Models::hashCvMat(const cv::Mat& img) {
+    // Ensure matrix memory is contiguous before hashing raw data pointer
+    cv::Mat continuousImg = img.isContinuous() ? img : img.clone();
+    size_t byteSize = continuousImg.total() * continuousImg.elemSize();
     
+    return XXH3_64bits(continuousImg.data, byteSize);
 }
 
-
-void siglip_process(std::string& path) {
-
-}
-
-
-void loadModels(std::atomic_flag stop) { // start
-    TaskWorker<std::vector<rpocr::Result>(const rpocr::Image&)> ocrWorker{};
-    TaskWorker<std::vector<rpocr::Result>(const rpocr::Image&)> siglipWorker{};
-
-    auto ocr = getOCR();
-    auto siglip = getSiglip2();
-    // FIXME
-    ocrWorker.start(std::move(ocr), ocr.Recognize);
-
-    // ocrWorker.run(rpocr::LoadPPM("image.ppm"))
-    
-    
-    // FIXME
-    auto siglip = getSiglip2();
-    stop.wait(true);
-}
+Models::Models() : ocr{OCRModel::getInstance()}, siglip{SiglipModel(getSiglipImageModel(), getSiglipTextModel())} {}
 
