@@ -6,11 +6,16 @@ project(PhotoFinderBackend
     LANGUAGES CXX
 )
 
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(GNUInstallDirs)
+option(BUILD_TESTING "Build and register tests" ON)
 
 # ---------------------------------------------------------------------------
 # Dependency roots. Override with -DPHOTOFINDER_<NAME>_ROOT=<path> when
@@ -29,6 +34,11 @@ set(PHOTOFINDER_RAPIDOCRLITE_ROOT
 
 set(PHOTOFINDER_OPENCV_ROOT
     "${CMAKE_CURRENT_SOURCE_DIR}/include/opencv"
+    CACHE PATH "Root directory of the OpenCV installation"
+)
+
+set(PHOTOFINDER_XXHASH_ROOT
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/xxHash"
     CACHE PATH "Root directory of the OpenCV installation"
 )
 
@@ -101,6 +111,12 @@ endif()
 # linked without a find_package, so this was previously only working if
 # RapidOCRLite happened to pull OpenCV in transitively.)
 # ---------------------------------------------------------------------------
+if(MSVC)
+    set(OPENCV_MAP_IMPORTED_CONFIG
+        "DEBUG=!Release;RELWITHDEBINFO=!Release;MINSIZEREL=!Release"
+    )
+endif()
+
 find_package(OpenCV REQUIRED COMPONENTS core CONFIG
     PATHS "${PHOTOFINDER_OPENCV_ROOT}"
     PATH_SUFFIXES
@@ -123,6 +139,9 @@ else()
         "OpenCV::opencv_core nor opencv_core."
     )
 endif()
+
+
+find_package(xxHash 0.8 CONFIG REQUIRED)
 
 # ---------------------------------------------------------------------------
 # Tokenizers C++
@@ -156,27 +175,47 @@ file(GLOB_RECURSE PHOTOFINDER_BACKEND_HEADERS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.hpp"
 )
 
-add_library(photofinder_backend SHARED
+add_library(photofinder_backend_objects OBJECT
     ${PHOTOFINDER_BACKEND_SOURCES}
     ${PHOTOFINDER_BACKEND_HEADERS}
+)
+
+add_library(photofinder_backend_internal INTERFACE)
+target_include_directories(photofinder_backend_internal INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+target_link_libraries(photofinder_backend_internal INTERFACE
+    ${TORCH_LIBRARIES}
+    Threads::Threads
+    RapidOCRLite::rapidocrlite
+    ${_photofinder_opencv_target}
+    tokenizers_cpp
+    xxHash::xxhash
+)
+
+if(WIN32)
+    target_link_libraries(photofinder_backend_internal INTERFACE synchronization)
+endif()
+
+target_link_libraries(photofinder_backend_objects
+    PRIVATE
+        photofinder_backend_internal
+)
+
+add_library(photofinder_backend SHARED
+    $<TARGET_OBJECTS:photofinder_backend_objects>
 )
 
 target_include_directories(photofinder_backend
     PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/api>"
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/photofinder>"
-    PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
 target_link_libraries(photofinder_backend
     PRIVATE
-        ${TORCH_LIBRARIES}
-        Threads::Threads
-        RapidOCRLite::rapidocrlite
-        ${_photofinder_opencv_target}
-        tokenizers_cpp
+        photofinder_backend_internal
 )
 
 # Ship the OCR models next to the built library.
@@ -194,6 +233,38 @@ else()
     )
 endif()
 
+set(_photofinder_siglip_model_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/infrastructure/models/model_dependencies"
+)
+if(EXISTS "${_photofinder_siglip_model_dir}")
+    add_custom_command(TARGET photofinder_backend POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "$<TARGET_FILE_DIR:photofinder_backend>/model_dependencies"
+        VERBATIM
+    )
+    foreach(_photofinder_model_asset
+            siglip2_vision.pt
+            siglip2_text.pt
+            tokenizer.json)
+        set(_photofinder_model_asset_source
+            "${_photofinder_siglip_model_dir}/${_photofinder_model_asset}"
+        )
+        if(EXISTS "${_photofinder_model_asset_source}")
+            add_custom_command(TARGET photofinder_backend POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${_photofinder_model_asset_source}"
+                    "$<TARGET_FILE_DIR:photofinder_backend>/model_dependencies/${_photofinder_model_asset}"
+                VERBATIM
+            )
+        else()
+            message(WARNING
+                "SigLIP asset '${_photofinder_model_asset_source}' is missing; "
+                "any existing staged copy will be left untouched."
+            )
+        endif()
+    endforeach()
+endif()
+
 # ---------------------------------------------------------------------------
 # Compiler / linker options
 # ---------------------------------------------------------------------------
@@ -204,7 +275,7 @@ if(MSVC)
     #
     # /Gy puts functions into separate COMDAT sections so the linker can omit
     # unused ones. It adds some object/link work but has no runtime penalty.
-    target_compile_options(photofinder_backend PRIVATE
+    target_compile_options(photofinder_backend_objects PRIVATE
         "$<$<CONFIG:Release>:/O2>"
         "$<$<CONFIG:Release>:/Gy>"
     )
@@ -222,7 +293,7 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     #
     # Function/data sections let the linker discard unreferenced code/data.
     # They slightly increase object/link work but do not slow retained code.
-    target_compile_options(photofinder_backend PRIVATE
+    target_compile_options(photofinder_backend_objects PRIVATE
         "$<$<CONFIG:Release>:-O2>"
         "$<$<CONFIG:Release>:-ffunction-sections>"
         "$<$<CONFIG:Release>:-fdata-sections>"
@@ -243,6 +314,17 @@ endif()
 # Windows runtime DLLs
 # ---------------------------------------------------------------------------
 if(WIN32)
+    foreach(_photofinder_runtime_target
+            RapidOCRLite::rapidocrlite
+            ${_photofinder_opencv_target})
+        add_custom_command(TARGET photofinder_backend POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_FILE:${_photofinder_runtime_target}>"
+                "$<TARGET_FILE_DIR:photofinder_backend>"
+            VERBATIM
+        )
+    endforeach()
+
     # LibTorch's DLLs must sit beside the backend DLL for Windows to load it.
     add_custom_command(TARGET photofinder_backend POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -272,4 +354,120 @@ if(WIN32)
     install(FILES ${_photofinder_torch_runtime_libraries}
         DESTINATION "${CMAKE_INSTALL_BINDIR}"
     )
+endif()
+
+# ---------------------------------------------------------------------------
+# MARK: Tests
+# ---------------------------------------------------------------------------
+if(BUILD_TESTING)
+    enable_testing()
+
+    foreach(_photofinder_test_suite unit integration)
+        set(_photofinder_test_dir
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/${_photofinder_test_suite}"
+        )
+
+        if(EXISTS "${_photofinder_test_dir}/CMakeLists.txt")
+            add_subdirectory(
+                "${_photofinder_test_dir}"
+                "${CMAKE_CURRENT_BINARY_DIR}/tests/${_photofinder_test_suite}"
+            )
+        else()
+            file(GLOB_RECURSE _photofinder_test_sources
+                CONFIGURE_DEPENDS
+                LIST_DIRECTORIES false
+                "${_photofinder_test_dir}/*.cpp"
+                "${_photofinder_test_dir}/*.cxx"
+            )
+
+            foreach(_photofinder_test_source IN LISTS _photofinder_test_sources)
+                file(SIZE
+                    "${_photofinder_test_source}"
+                    _photofinder_test_source_size
+                )
+                if(_photofinder_test_source_size EQUAL 0)
+                    message(STATUS
+                        "Skipping empty test source: ${_photofinder_test_source}"
+                    )
+                    continue()
+                endif()
+
+                get_filename_component(
+                    _photofinder_test_name
+                    "${_photofinder_test_source}"
+                    NAME_WE
+                )
+                set(_photofinder_test_target
+                    "${_photofinder_test_suite}_${_photofinder_test_name}"
+                )
+
+                add_executable(
+                    "${_photofinder_test_target}"
+                    "${_photofinder_test_source}"
+                )
+                target_link_libraries(
+                    "${_photofinder_test_target}"
+                    PRIVATE
+                        photofinder_backend_objects
+                        photofinder_backend_internal
+                )
+                add_dependencies(
+                    "${_photofinder_test_target}"
+                    photofinder_backend
+                )
+                if(_photofinder_test_target STREQUAL "unit_embedding_test")
+                    set(_photofinder_embedding_reference
+                        "${_photofinder_test_dir}/image_embedding.bin"
+                    )
+                    if(NOT EXISTS "${_photofinder_embedding_reference}")
+                        message(FATAL_ERROR
+                            "Embedding test reference is missing: "
+                            "'${_photofinder_embedding_reference}'."
+                        )
+                    endif()
+                    add_custom_command(TARGET "${_photofinder_test_target}" POST_BUILD
+                        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                            "${_photofinder_embedding_reference}"
+                            "$<TARGET_FILE_DIR:${_photofinder_test_target}>/image_embedding.bin"
+                        VERBATIM
+                    )
+                endif()
+                add_test(
+                    NAME "${_photofinder_test_suite}/${_photofinder_test_name}"
+                    COMMAND "${_photofinder_test_target}"
+                )
+                set_tests_properties(
+                    "${_photofinder_test_suite}/${_photofinder_test_name}"
+                    PROPERTIES
+                        WORKING_DIRECTORY "$<TARGET_FILE_DIR:photofinder_backend>"
+                )
+            endforeach()
+        endif()
+    endforeach()
+
+    set(_photofinder_text_image_test_source
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/textimagetest.cpp"
+    )
+    if(EXISTS "${_photofinder_text_image_test_source}")
+        add_executable(
+            textimagetest
+            "${_photofinder_text_image_test_source}"
+        )
+        target_link_libraries(
+            textimagetest
+            PRIVATE
+                photofinder_backend_objects
+                photofinder_backend_internal
+        )
+        add_dependencies(textimagetest photofinder_backend)
+        add_test(
+            NAME "integration/textimagetest"
+            COMMAND textimagetest
+        )
+        set_tests_properties(
+            "integration/textimagetest"
+            PROPERTIES
+                WORKING_DIRECTORY "$<TARGET_FILE_DIR:photofinder_backend>"
+        )
+    endif()
 endif()
