@@ -19,7 +19,7 @@ public:
 
 private:
     rpocr::OCR ocr;
-    OCRModel(); 
+    OCRModel();
     
     rpocr::OCR getOCR(const rpocr::Options& options);
 };
