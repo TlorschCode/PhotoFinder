@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.27)
 project(PhotoFinderBackend
     VERSION 0.1.0
     DESCRIPTION "PhotoFinder native backend"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 if(MSVC)
@@ -144,6 +144,34 @@ endif()
 find_package(xxHash 0.8 CONFIG REQUIRED)
 
 # ---------------------------------------------------------------------------
+# SQLite3 (amalgamation)
+# ---------------------------------------------------------------------------
+set(PHOTOFINDER_SQLITE3_ROOT
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/sqlite3"
+    CACHE PATH "Root directory of the SQLite3 amalgamation"
+)
+
+if(NOT EXISTS "${PHOTOFINDER_SQLITE3_ROOT}/sqlite3.c" OR
+   NOT EXISTS "${PHOTOFINDER_SQLITE3_ROOT}/sqlite3.h")
+    message(FATAL_ERROR
+        "sqlite3.c / sqlite3.h not found in '${PHOTOFINDER_SQLITE3_ROOT}'."
+    )
+endif()
+
+# Only sqlite3.c is compiled. Do NOT add shell.c (the CLI) or it will bring
+# in a second main().
+add_library(photofinder_sqlite3 STATIC "${PHOTOFINDER_SQLITE3_ROOT}/sqlite3.c")
+target_include_directories(photofinder_sqlite3 PUBLIC "${PHOTOFINDER_SQLITE3_ROOT}")
+
+# The static lib gets linked into a SHARED library, so it must be
+# position-independent on Linux/macOS (no effect on MSVC).
+set_target_properties(photofinder_sqlite3 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# SQLite is threadsafe by default (needs pthreads) and uses dlopen for
+# extension loading (CMAKE_DL_LIBS is empty on Windows, so this is harmless there).
+target_link_libraries(photofinder_sqlite3 PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+
+# ---------------------------------------------------------------------------
 # Tokenizers C++
 # ---------------------------------------------------------------------------
 add_subdirectory(
@@ -192,6 +220,7 @@ target_link_libraries(photofinder_backend_internal INTERFACE
     ${_photofinder_opencv_target}
     tokenizers_cpp
     xxHash::xxhash
+    photofinder_sqlite3
 )
 
 if(WIN32)
