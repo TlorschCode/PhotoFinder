@@ -1,12 +1,15 @@
 #include "siglip_model.h"
 #include "tokenizers_cpp.h"
+#include <filesystem>
+#include <fstream>
+#include <opencv2/imgproc.hpp>
 // #include <utility>
 
 SiglipModel::SiglipModel(
-    torch::jit::script::Module imageModel,
-    torch::jit::script::Module textModel
+    torch::jit::script::Module&& imageModel,
+    torch::jit::script::Module&& textModel
 ) : image_model(std::move(imageModel)), text_model(std::move(textModel)) {
-    std::ifstream file("models/tokenizer.json", std::ios::binary);
+    std::ifstream file("model_dependencies/tokenizer.json", std::ios::binary);
 
     if (!file) throw std::runtime_error("Could not open tokenizer.json");
 
@@ -19,50 +22,55 @@ SiglipModel::SiglipModel(
 }
 
 
-std::promise<torch::Tensor> SiglipModel::getEmbedding(std::string&& text) {
+std::future<torch::Tensor> SiglipModel::getEmbedding(std::string text) {
     torch::NoGradGuard no_grad;
-    
-    std::promise<torch::Tensor> prom; // Constructed directly in caller's space (NRVO)
-    prom.set_value(text_model.forward({tokenizeText(text)}).toTensor());
-    
-    return prom; // Do NOT use std::move(prom) here; compilers elide the move automatically
-}
-
-std::promise<torch::Tensor> SiglipModel::getEmbedding(std::string text) {
-    torch::NoGradGuard no_grad;
-    
+        
     std::promise<torch::Tensor> prom;
-    prom.set_value(text_model.forward({tokenizeText(text)}).toTensor());
+    std::vector<torch::jit::IValue> inputs;
+    inputs.push_back(tokenizeText(text));
+    prom.set_value(text_model.forward(std::move(inputs)).toTensor());
     
-    return prom;
+    return prom.get_future();
 }
 
-std::promise<torch::Tensor> SiglipModel::getEmbedding(cv::Mat&& image) {
+std::future<torch::Tensor> SiglipModel::getEmbedding(cv::Mat image) {
     torch::NoGradGuard no_grad;
 
     std::promise<torch::Tensor> prom;
     prom.set_value(image_model.forward({tokenizeImage(image)}).toTensor());
-    return prom;
-}
-
-std::promise<torch::Tensor> SiglipModel::getEmbedding(cv::Mat image) {
-    torch::NoGradGuard no_grad;
-
-    std::promise<torch::Tensor> prom;
-    prom.set_value(image_model.forward({tokenizeImage(image)}).toTensor());
-    return prom;
+    return prom.get_future();
 }
 
 torch::jit::script::Module getSiglipImageModel(bool) {
-    auto model = torch::jit::load("model_dependencies/siglip2_vision.pt");
+    const auto modelPath = std::filesystem::absolute(
+        "model_dependencies/siglip2_vision.pt"
+    );
+    std::ifstream modelFile(modelPath, std::ios::binary);
+    if (!modelFile) {
+        throw std::runtime_error(
+            "Could not open SigLIP vision model: " + modelPath.string()
+        );
+    }
+    auto model = torch::jit::load(modelFile);
     model.eval();
 
     return model;
 }
 
 torch::jit::script::Module getSiglipTextModel(bool) {
-    auto model = torch::jit::load("model_dependencies/siglip2_text.pt");
+    const auto modelPath = std::filesystem::absolute(
+        "model_dependencies/siglip2_text.pt"
+    );
+    std::ifstream modelFile(modelPath, std::ios::binary);
+    if (!modelFile) {
+        throw std::runtime_error(
+            "Could not open SigLIP text model: " + modelPath.string()
+        );
+    }
+    auto model = torch::jit::load(modelFile);
     model.eval();
+    
+    // std::cout << model.dump_to_str(/*print_method_bodies=*/true, /*print_attr_values=*/false, /*print_param_values=*/false) << std::endl;
 
     return model;
 }
@@ -102,7 +110,6 @@ torch::Tensor SiglipModel::tokenizeImage(const cv::Mat& image) {
 
 torch::Tensor SiglipModel::tokenizeImage(cv::Mat&& image) {
     // Resize to model input dimensions
-    // cv::Mat image = cv::imread(path, cv::IMREAD_COLOR);
     cv::Mat resized;
     cv::resize(image, resized, cv::Size(224, 224), cv::INTER_CUBIC);
 
@@ -151,9 +158,10 @@ torch::Tensor SiglipModel::tokenizeText(const std::string& text) {
 
     // Get EOS / padding token ID
     int32_t eosId = tokenizer->TokenToId("</s>");
+    int32_t padId = tokenizer->TokenToId("<pad>");
 
-    if (eosId < 0)
-        throw std::runtime_error("Could not find EOS token.");
+    if (padId < 0) throw std::runtime_error("Could not find PAD token.");
+    if (eosId < 0) throw std::runtime_error("Could not find EOS token.");
 
     // Reserve one position for EOS
     if (ids.size() > 63)
@@ -163,7 +171,7 @@ torch::Tensor SiglipModel::tokenizeText(const std::string& text) {
     ids.push_back(eosId);
 
     // Pad to 64 tokens
-    ids.resize(64, eosId);
+    ids.resize(64, padId);
 
     // Convert to int64 for LibTorch
     std::vector<int64_t> tensorIds(ids.begin(), ids.end());
