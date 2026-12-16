@@ -1,3 +1,5 @@
+#pragma once
+
 #include <rapidocrlite/rapidocrlite.hpp>
 #include <future>
 

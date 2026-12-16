@@ -1,3 +1,5 @@
+#pragma once
+
 #include <torch/serialize.h>
 #define XXH_INLINE_ALL
 #include <xxHash/xxhash.h>
