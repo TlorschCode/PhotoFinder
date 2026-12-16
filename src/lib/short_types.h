@@ -7,5 +7,5 @@ using uint16 = uint16_t;
 using uint32 = uint32_t;
 using uint64 = uint64_t;
 
-using Sha256 = char[65];
+using Hash = std::array<char, 16>;
 using Blob = std::array<uint8_t, 768>;

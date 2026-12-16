@@ -1,20 +1,20 @@
+#pragma once
 #include <string>
 #include <optional>
 
-using namespace std;
 
 struct SearchQuery {
-    const optional<string> imageSemantic;
-    const optional<string> textSemantic;
-    const optional<string> textExact;
-    const optional<string> imagePath;
+    const std::optional<std::string> imageSemantic;
+    const std::optional<std::string> textSemantic;
+    const std::optional<std::string> textExact;
+    const std::optional<std::string> imagePath;
     bool searchImageExact;
 
     constexpr SearchQuery(
-      const string& pImageSemantic,
-      const string& pTextSemantic,
-      const string& pTextExact,
-      const string& pImagePath,
+      const std::string& pImageSemantic,
+      const std::string& pTextSemantic,
+      const std::string& pTextExact,
+      const std::string& pImagePath,
       bool pSearchImageExact
     ) noexcept : imageSemantic(pImageSemantic),
                  textSemantic(pTextSemantic),
