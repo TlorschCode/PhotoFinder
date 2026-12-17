@@ -21,7 +21,7 @@ struct ImageInfo {
     Blob imageEmbedding;
     Hash imageHash;
     Blob textEmbedding;
-    Hash textHash;
+    std::string text;
     uint32 createdTime;
     uint32 modifiedTime;
 
@@ -36,7 +36,7 @@ struct ImageInfo {
         const Blob& pImageEmbedding,
         const Hash& pImageHash,
         const Blob& pTextEmbedding,
-        const Hash& pTextHash,
+        const std::string& pText,
         uint32 pCreatedTime,
         uint32 pModifiedTime
     ) : path(pPath),
@@ -47,7 +47,7 @@ struct ImageInfo {
         imageEmbedding(pImageEmbedding),
         imageHash(pImageHash),
         textEmbedding(pTextEmbedding),
-        textHash(pTextHash),
+        text(pText),
         createdTime(pCreatedTime),
         modifiedTime(pModifiedTime) {}
     

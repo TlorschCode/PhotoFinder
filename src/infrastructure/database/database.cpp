@@ -11,8 +11,41 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+#include <algorithm>
+#include <cctype>
+
+std::string normalizePath(std::string path) {
+    std::transform(path.begin(), path.end(), path.begin(), [](unsigned char c) {
+        if (c == '\\') {
+            return '/';
+        }
+        return static_cast<char>(std::tolower(c));
+    });
+    return path;
+}
+
+std::string getNormalizedPath(const std::string& path) {
+    std::string result(path.size(), '\0');
+    std::transform(path.begin(), path.end(), result.begin(), [](unsigned char c) {
+        if (c == '\\') {
+            return '/';
+        }
+        return static_cast<char>(std::tolower(c));
+    });
+    return result;
+}
 
 namespace {
+
+std::string normalizePath(std::string path) {
+    std::transform(path.begin(), path.end(), path.begin(), [](unsigned char c) {
+        if (c == '\\') {
+            return '/';
+        }
+        return static_cast<char>(std::tolower(c));
+    });
+    return path;
+}
 
 // Automatically finalize SQLite statements.
 using StatementPtr = std::unique_ptr<
@@ -262,19 +295,21 @@ void DatabaseManager::insert(const ImageInfo& imageInfo) {
             image_embedding,
             image_hash,
             text_embedding,
-            text_hash,
+            text,
             date_created,
             date_modified
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     )";
 
+    std::string normPath = getNormalizedPath(imageInfo.path);
+
     auto stmt = prepareStatement(db, sql);
 
     checkBindResult(db, sqlite3_bind_text(
         stmt.get(),
         1,
-        imageInfo.path.c_str(),
+        normPath.c_str(),
         -1,
         SQLITE_TRANSIENT
     ));
@@ -299,10 +334,20 @@ void DatabaseManager::insert(const ImageInfo& imageInfo) {
         SQLITE_TRANSIENT
     ));
 
+    
+
     bindBlob(db, stmt.get(), 6, imageInfo.imageEmbedding);
-    bindBlob(db, stmt.get(), 7, imageInfo.imageHash);
+    checkBindResult(db, sqlite3_bind_int64(
+        stmt.get(), 7, imageInfo.imageHash
+    ));
     bindBlob(db, stmt.get(), 8, imageInfo.textEmbedding);
-    bindBlob(db, stmt.get(), 9, imageInfo.textHash);
+    checkBindResult(db, sqlite3_bind_text(
+        stmt.get(),
+        9,
+        imageInfo.text.c_str(),
+        -1,
+        SQLITE_TRANSIENT
+    ));
 
     checkBindResult(db, sqlite3_bind_int64(
         stmt.get(), 10, imageInfo.createdTime
@@ -355,7 +400,7 @@ std::vector<ImageInfo> DatabaseManager::select(
             image_embedding,
             image_hash,
             text_embedding,
-            text_hash,
+            text,
             date_created,
             date_modified
         FROM images
@@ -424,9 +469,9 @@ std::vector<ImageInfo> DatabaseManager::select(
 
         // Binary data
         readBlob(stmt.get(), 5, imageInfo.imageEmbedding);
-        readBlob(stmt.get(), 6, imageInfo.imageHash);
+        imageInfo.imageHash = imageInfo.createdTime = sqlite3_column_int64(stmt.get(), 6);
         readBlob(stmt.get(), 7, imageInfo.textEmbedding);
-        readBlob(stmt.get(), 8, imageInfo.textHash);
+        imageInfo.text = readText(stmt.get(), 8);
 
         // Timestamps
         imageInfo.createdTime = sqlite3_column_int64(stmt.get(), 9);
@@ -436,4 +481,36 @@ std::vector<ImageInfo> DatabaseManager::select(
     }
 
     return results;
+}
+
+void DatabaseManager::deleteEntry(const std::string& path) {
+    if (!db) {
+        throw std::runtime_error(
+            "Cannot delete from unopened database"
+        );
+    }
+
+    std::string normPath = getNormalizedPath(path);
+
+    constexpr const char* sql = "DELETE FROM images WHERE path = ?;";
+
+    auto stmt = prepareStatement(db, sql);
+
+    checkBindResult(db, sqlite3_bind_text64(
+        stmt.get(),
+        1,
+        normPath.data(),
+        static_cast<sqlite3_uint64>(normPath.size()),
+        SQLITE_TRANSIENT,
+        SQLITE_UTF8
+    ));
+
+    const int rc = sqlite3_step(stmt.get());
+
+    if (rc != SQLITE_DONE) {
+        throw std::runtime_error(
+            "Delete failed: " +
+            std::string(sqlite3_errmsg(db))
+        );
+    }
 }

@@ -18,9 +18,9 @@ inline constexpr std::string_view CREATE_DEFAULT_TABLE = R"(
         file_size INTEGER NOT NULL,
         format TEXT NOT NULL,
         image_embedding BLOB NOT NULL,
-        image_hash BLOB NOT NULL,
+        image_hash INTEGER NOT NULL,
         text_embedding BLOB NOT NULL,
-        text_hash BLOB NOT NULL,
+        text TEXT NOT NULL,
         date_created INTEGER NOT NULL,
         date_modified INTEGER NOT NULL
     );
@@ -45,6 +45,8 @@ public:
 
     void insert(const ImageInfo& imageInfo);
 
+    void deleteEntry(const std::string& path);
+
     // Searches the images table using a SQL WHERE condition.
     // Pass the condition WITHOUT the WHERE keyword.
     //
@@ -52,8 +54,7 @@ public:
     //
     // Example:
     // runSQLSearch("width > 1000 AND format = 'JPEG'")
-    [[nodiscard]]
-    std::vector<ImageInfo> select(
+    [[nodiscard]] std::vector<ImageInfo> select(
         const std::string& whereClause
     ) const;
 };

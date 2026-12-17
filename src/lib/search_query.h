@@ -1,25 +1,33 @@
 #pragma once
-#include <string>
-#include <optional>
 
+#include <optional>
+#include <string>
+#include "short_types.h"
 
 struct SearchQuery {
-    const std::optional<std::string> imageSemantic;
-    const std::optional<std::string> textSemantic;
-    const std::optional<std::string> textExact;
-    const std::optional<std::string> imagePath;
-    bool searchImageExact;
+    std::optional<Blob> imageSemantic;
+    std::optional<Blob> textSemantic;
+    std::optional<std::string> textExact;
+    std::optional<Hash> imageHash;
+    std::optional<Blob> imageByImageSemantic;
 
     constexpr SearchQuery(
-      const std::string& pImageSemantic,
-      const std::string& pTextSemantic,
-      const std::string& pTextExact,
-      const std::string& pImagePath,
-      bool pSearchImageExact
-    ) noexcept : imageSemantic(pImageSemantic),
-                 textSemantic(pTextSemantic),
+      std::optional<Blob> pImageQuery,
+      std::optional<Blob> pTextQuery,
+      std::optional<std::string> pTextExact,
+      std::optional<Hash> pImageHash,
+      std::optional<Hash> pImageByImageSemantic
+    ) noexcept : imageSemantic(pImageQuery),
+                 textSemantic(pTextQuery),
                  textExact(pTextExact),
-                 imagePath(pImagePath),
-                 searchImageExact(pSearchImageExact) {}
-};
+                 imageHash(pImageHash),
+                 imageByImageSemantic(pImageByImageSemantic) {}
 
+    constexpr SearchQuery() : 
+        imageSemantic(std::nullopt),
+        textSemantic(std::nullopt),
+        textExact(std::nullopt),
+        imageHash(std::nullopt),
+        imageByImageSemantic(std::nullopt) {}
+
+};

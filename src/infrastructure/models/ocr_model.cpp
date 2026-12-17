@@ -14,10 +14,20 @@ rpocr::OCR OCRModel::getOCR(const rpocr::Options& options) {
     return rpocr::OCR(model_dir.string(), "", "", options);
 }
 
-std::promise<std::vector<rpocr::Result>> OCRModel::recognizeText(const rpocr::Image& image) {
+std::future<std::vector<rpocr::Result>> OCRModel::recognizeText(const rpocr::Image& image) {
     std::promise<std::vector<rpocr::Result>> prom;
     prom.set_value(ocr.Recognize(image));
-    return prom;
+    return prom.get_future();
+}
+
+std::string OCRModel::resultsToText(std::vector<rpocr::Result> results, float confidenceCutoff) {
+    std::string output = "";
+    for (rpocr::Result result : results) {
+        if (result.confidence >= confidenceCutoff) {
+            output += result.text + " ";
+        }
+    }
+    return output;
 }
 
 OCRModel::OCRModel() : ocr{getOCR(rpocr::Options{})} {}

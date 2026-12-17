@@ -12,7 +12,8 @@
 struct Models {
     OCRModel& ocr;
     SiglipModel siglip;
-    XXH64_hash_t hashCvMat(const cv::Mat& img);
+    XXH64_hash_t hash(const cv::Mat& img);
+    XXH64_hash_t hash(const std::string& text);
     
     inline cv::Mat getMat(const std::string& path) {
         return cv::imread(path, cv::IMREAD_COLOR);
